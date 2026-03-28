@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#080810">
+    <meta name="description" content="Star Confectionery POS 2026 — Offline-first bilingual Point of Sale">
+    <title>Star Confectionery POS</title>
+    <link rel="manifest" href="/manifest.json">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@800;900&family=Mukta:wght@700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <style>
+        @media print {
+            body>*:not(#receipt-overlay) {
+                display: none !important;
+            }
+
+            #receipt-overlay {
+                position: static !important;
+                background: #fff !important;
+                opacity: 1 !important;
+                pointer-events: all !important;
+            }
+
+            #receipt-box {
+                box-shadow: none !important;
+                border-radius: 0 !important;
+            }
+
+            .rcpt-btn-row {
+                display: none !important;
+            }
+        }
+    </style>
+    <!-- CDN Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dexie@3/dist/dexie.min.js"></script>
+    <!-- QRCodeJS: provides `new QRCode(el, opts)` API -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+</head>
+
+<body>
+
+    <!-- ══════════════════════════════════════
+     PIN LOCK SCREEN
+══════════════════════════════════════ -->
+    <div id="pin-screen">
+        <div style="text-align:center;margin-bottom:8px;">
+            <div
+                style="font-family:'Outfit',sans-serif;font-weight:900;font-size:28pt;color:#fff;letter-spacing:.06em;">
+                STAR POS</div>
+            <div style="font-family:'Mukta',sans-serif;font-weight:700;font-size:16pt;color:#f5c518;opacity:.8;">स्टार
+                POS — PIN दर्ज करें</div>
+        </div>
+        <div id="pin-input-dots">
+            <div class="pin-dot"></div>
+            <div class="pin-dot"></div>
+            <div class="pin-dot"></div>
+            <div class="pin-dot"></div>
+        </div>
+        <div id="pin-keypad">
+            <button class="pin-key" onclick="pinPress('1')">1</button>
+            <button class="pin-key" onclick="pinPress('2')">2</button>
+            <button class="pin-key" onclick="pinPress('3')">3</button>
+            <button class="pin-key" onclick="pinPress('4')">4</button>
+            <button class="pin-key" onclick="pinPress('5')">5</button>
+            <button class="pin-key" onclick="pinPress('6')">6</button>
+            <button class="pin-key" onclick="pinPress('7')">7</button>
+            <button class="pin-key" onclick="pinPress('8')">8</button>
+            <button class="pin-key" onclick="pinPress('9')">9</button>
+            <button class="pin-key" onclick="pinPress('DEL')" style="font-size:18pt;">⌫</button>
+            <button class="pin-key" onclick="pinPress('0')">0</button>
+            <button class="pin-key" onclick="pinPress('DEL')" style="color:var(--red);font-size:14pt;">CLR</button>
+        </div>
+        <div style="font-family:'Outfit',sans-serif;font-size:10pt;color:rgba(255,255,255,.25);margin-top:8px;">Default
+            PIN: 1234</div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+     AMBIENT BG
+══════════════════════════════════════ -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- ══════════════════════════════════════
+     MAIN APP SHELL
+══════════════════════════════════════ -->
+    <div id="app" style="display:none;">
+
+        <!-- HEADER -->
+        <header id="header" class="glass">
+            <div id="brand">
+                <div id="star-wrap"></div>
+                <div id="brand-text">
+                    <div class="brand-en">STAR CONFECTIONERY</div>
+                    <div class="brand-hi">स्टार कन्फेक्शनरी &nbsp;·&nbsp; सिवान, हरियाणा</div>
+                </div>
+            </div>
+            <div id="header-right">
+                <div>
+                    <div class="badge-live">
+                        <div class="live-dot"></div>LIVE
+                    </div>
+                    <div id="sync-status"
+                        style="text-align:center;margin-top:4px;font-size:9pt;color:rgba(255,255,255,.3);">● ONLINE
+                    </div>
+                </div>
+                <button class="hdr-btn glass hdr-btn-ag" onclick="toggleAG()">
+                    <div class="te-sm">🌌 AG</div>
+                    <div class="th-sm">एंटीग्रेविटी</div>
+                </button>
+                <button class="hdr-btn glass hdr-btn-dash" onclick="openDashboardModal()">
+                    <div class="te-sm">📊 ADMIN</div>
+                    <div class="th-sm">डैशबोर्ड</div>
+                </button>
+                <button class="hdr-btn glass hdr-btn-inv" onclick="openInventoryModal()">
+                    <div class="te-sm">📦 STOCK</div>
+                    <div class="th-sm">इन्वेंटरी</div>
+                </button>
+                <button class="hdr-btn glass hdr-btn-udhaar" onclick="openUdhaarModal()">
+                    <div class="te-sm">📒 UDHAAR</div>
+                    <div class="th-sm">उधार नेबुला</div>
+                </button>
+            </div>
+        </header>
+
+        <!-- BRANDING -->
+        <div onclick="Audio.success(); toast('✨ Cyber-Organic System Architect: Pratham Chhabra ✨'); showSuccess();" style="text-align:center;font-family:'Outfit',sans-serif;font-size:10pt;font-weight:900;color:var(--platinum);opacity:0.8;text-shadow:0 0 12px rgba(255,255,255,0.6);margin:-4px 0 12px 0;letter-spacing:0.1em;cursor:pointer;user-select:none;transition:transform 0.2s;" onmousedown="this.style.transform='scale(0.95)'" onmouseup="this.style.transform='scale(1)'" onmouseleave="this.style.transform='scale(1)'">Created by Pratham Chhabra</div>
+
+        <!-- MAIN CONTENT -->
+        <div id="content">
+
+            <!-- LEFT: PRODUCT GRID -->
+            <div id="product-area">
+                <!-- Category Tabs -->
+                <div id="cat-tabs"></div>
+                <!-- Search -->
+                <input id="search-bar" type="search" placeholder="🔍  Search / खोजें — name or SKU"
+                    oninput="handleSearch(this.value)" autocomplete="off">
+                <!-- Grid -->
+                <div id="products-grid"></div>
+            </div>
+
+            <!-- RIGHT: CART PANEL -->
+            <div id="cart-panel" class="glass">
+
+                <div id="cart-head">
+                    <div id="cart-head-left">
+                        <div class="te-sm">CURRENT BILL</div>
+                        <div class="th-sm">वर्तमान बिल</div>
+                    </div>
+                    <button id="cart-hold-btn" onclick="holdCart()">⏸ HOLD</button>
+                </div>
+
+                <div id="cart-items"></div>
+
+                <div id="cart-footer">
+                    <canvas id="sparkle-cvs"></canvas>
+
+                    <!-- Royal Seal -->
+                    <div id="royal-seal">
+                        <div>👑</div>
+                        <div id="royal-seal-text">ROYAL 10% OFF APPLIED</div>
+                    </div>
+
+                    <!-- Total -->
+                    <div id="total-row">
+                        <div>
+                            <div id="total-lbl-en">TOTAL</div>
+                            <div id="total-lbl-hi">कुल राशि</div>
+                            <div id="total-disc"></div>
+                        </div>
+                        <div id="total-amt">₹0</div>
+                    </div>
+
+                    <!-- Action Buttons -->
+                    <div id="action-btns">
+                        <button class="act-btn abt-clear" onclick="clearCart()">✕ CLEAR</button>
+                        <button class="act-btn abt-print" onclick="printCartBill()">🖨 PRINT</button>
+                    </div>
+
+                    <!-- GEMSTONE PAY BUTTONS -->
+                    <div id="pay-btns">
+                        <button class="gem-btn gb-cash" onclick="openPaymentCash()">
+                            <div style="font-size:22pt;">💵</div>
+                            <div class="te-sm">CASH</div>
+                            <div class="th-sm">नकद</div>
+                        </button>
+                        <button class="gem-btn gb-upi" onclick="openPaymentUPI()">
+                            <div style="font-size:22pt;">📲</div>
+                            <div class="te-sm">UPI</div>
+                            <div class="th-sm">यूपीआई</div>
+                        </button>
+                        <button class="gem-btn gb-udhaar" onclick="openUdhaarFlow()">
+                            <div style="font-size:22pt;">📒</div>
+                            <div class="te-sm">UDHAAR</div>
+                            <div class="th-sm">उधार</div>
+                        </button>
+                    </div>
+
+                </div><!-- /cart-footer -->
+            </div><!-- /cart-panel -->
+
+        </div><!-- /content -->
+    </div><!-- /app -->
+
+    <!-- ══════════════════════════════════════
+     UPI PAYMENT MODAL
+══════════════════════════════════════ -->
+    <div id="payment-modal" class="modal-overlay" onclick="e=>e.stopPropagation()">
+        <div class="modal-panel glass" onclick="event.stopPropagation()">
+            <div style="text-align:center;">
+                <div id="pay-title-en">QUANTUM UPI</div>
+                <div id="pay-title-hi">होलोग्राफ़िक स्कैनर</div>
+            </div>
+            <div id="qr-wrap">
+                <div id="qr-laser"></div>
+                <div id="qr-canvas"></div>
+            </div>
+            <div id="scan-txt">◎ &nbsp;SCANNING…&nbsp; ◎</div>
+            <div style="text-align:center;">
+                <div id="pay-upi-id">prathammc859@okaxis</div>
+                <div id="pay-total-disp">₹0</div>
+            </div>
+            <div class="pay-modal-btns">
+                <button class="pmbtn pm-cancel" onclick="closeAllModals()">CANCEL</button>
+                <button class="pmbtn pm-paid" onclick="confirmPayment('UPI')">✓ &nbsp;PAID</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+     CASH PAYMENT MODAL
+══════════════════════════════════════ -->
+    <div id="cash-modal" class="modal-overlay">
+        <div class="modal-panel glass" onclick="event.stopPropagation()">
+            <div style="text-align:center;">
+                <div id="cash-title-en">CASH PAYMENT</div>
+                <div style="font-family:'Mukta',sans-serif;font-weight:700;font-size:16pt;color:rgba(16,185,129,.7);">
+                    नकद भुगतान</div>
+            </div>
+            <div style="text-align:center;">
+                <div
+                    style="font-family:'Outfit',sans-serif;font-size:12pt;color:rgba(255,255,255,.4);margin-bottom:4px;">
+                    AMOUNT DUE / देय राशि</div>
+                <div class="cash-amt-display" id="cash-amt-disp">₹0</div>
+            </div>
+            <div class="cash-print-info">💡 A receipt will print automatically.<br>रसीद स्वतः प्रिंट होगी।</div>
+            <div class="pay-modal-btns">
+                <button class="pmbtn pm-cancel" onclick="closeAllModals()">CANCEL</button>
+                <button class="pmbtn pm-paid"
+                    style="background:linear-gradient(135deg,rgba(16,185,129,.25),rgba(16,185,129,.1));border:1px solid rgba(16,185,129,.5);color:var(--emerald);"
+                    onclick="confirmPayment('CASH')">✓ &nbsp;RECEIVED</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+     UDHAAR MODAL
+══════════════════════════════════════ -->
+    <div id="udhaar-modal" class="modal-overlay">
+        <div class="modal-panel glass" onclick="event.stopPropagation()">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;width:100%;">
+                <div>
+                    <div id="udhaar-title-en">UDHAAR NEBULA</div>
+                    <div id="udhaar-title-hi">उधार नेबुला — खाता बही</div>
+                </div>
+                <button onclick="closeAllModals()"
+                    style="border:none;background:rgba(255,255,255,.08);border-radius:10px;color:rgba(255,255,255,.5);cursor:pointer;padding:8px 16px;font-family:'Outfit',sans-serif;font-weight:800;font-size:14pt;">✕</button>
+            </div>
+
+            <!-- Search Ledger -->
+            <input class="ud-search" id="ud-search-inp" placeholder="🔍 Search customer / ग्राहक खोजें"
+                oninput="loadUdhaarLedger(this.value)">
+
+            <!-- Ledger List -->
+            <div class="ud-ledger" id="ud-ledger" style="min-height:120px;width:100%;"></div>
+
+            <!-- Add New Udhaar Form -->
+            <div style="width:100%;margin-top:8px;">
+                <div
+                    style="font-family:'Outfit',sans-serif;font-weight:800;font-size:12pt;color:var(--amber);margin-bottom:8px;letter-spacing:.05em;">
+                    ➕ ADD NEW UDHAAR</div>
+                <div class="form-row">
+                    <input class="form-input" id="ud-name-inp" placeholder="Customer name / नाम">
+                    <input class="form-input" id="ud-phone-inp" placeholder="Phone / फ़ोन" type="tel">
+                </div>
+                <div class="form-row" style="margin-top:8px;">
+                    <input class="form-input" id="ud-due-inp" type="date" style="flex:1;">
+                    <button class="form-btn" onclick="addUdhaarEntry()">ADD UDHAAR ₹</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+     DASHBOARD MODAL
+══════════════════════════════════════ -->
+    <div id="dashboard-modal" class="modal-overlay">
+        <div class="modal-panel glass" onclick="event.stopPropagation()" style="width:720px;padding:30px;border-radius:28px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
+                <div>
+                    <div style="font-family:'Outfit',sans-serif;font-weight:900;font-size:24pt;color:var(--violet);letter-spacing:.04em;">ADMIN DASHBOARD</div>
+                    <div style="font-family:'Mukta',sans-serif;font-weight:700;font-size:15pt;color:rgba(139,92,246,.6);">प्रशासनिक डैशबोर्ड</div>
+                </div>
+                <button onclick="closeAllModals()" style="border:none;background:rgba(255,255,255,.08);border-radius:10px;color:rgba(255,255,255,.5);cursor:pointer;padding:8px 16px;font-family:'Outfit',sans-serif;font-weight:800;font-size:14pt;">✕</button>
+            </div>
+            
+            <!-- Cards Row -->
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:24px;">
+                <div class="dash-card">
+                    <div class="dc-title">TOTAL SALES</div>
+                    <div class="dc-val" id="dash-total">₹0</div>
+                </div>
+                <div class="dash-card">
+                    <div class="dc-title" style="color:var(--emerald);">CASH</div>
+                    <div class="dc-val" style="color:var(--emerald);" id="dash-cash">₹0</div>
+                </div>
+                <div class="dash-card">
+                    <div class="dc-title" style="color:var(--cyan);">UPI</div>
+                    <div class="dc-val" style="color:var(--cyan);" id="dash-upi">₹0</div>
+                </div>
+                <div class="dash-card">
+                    <div class="dc-title" style="color:var(--amber);">UDHAAR</div>
+                    <div class="dc-val" style="color:var(--amber);" id="dash-udhaar">₹0</div>
+                </div>
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+                <!-- Low Stock List -->
+                <div>
+                    <div style="font-family:'Outfit',sans-serif;font-weight:800;font-size:13pt;color:#f87171;margin-bottom:10px;">⚠️ LOW STOCK ALERTS</div>
+                    <div id="dash-low-stock" style="background:rgba(239,68,68,.05);border:1px solid rgba(239,68,68,.2);border-radius:14px;padding:12px;max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;">
+                    </div>
+                </div>
+
+                <!-- Export & Actions -->
+                <div>
+                    <div style="font-family:'Outfit',sans-serif;font-weight:800;font-size:13pt;color:#fff;margin-bottom:10px;opacity:.8;">DATA EXPORT</div>
+                    <div style="display:flex;flex-direction:column;gap:10px;">
+                        <button class="dash-btn" onclick="exportData('csv')">📊 Export Sales CSV</button>
+                        <button class="dash-btn" onclick="exportData('pdf')">📄 Download Daily Report (PDF)</button>
+                        <button class="dash-btn" style="border-color:rgba(239,68,68,.3);color:#f87171;" onclick="confirmReset()">🔄 End of Day / Reset</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+     INVENTORY MODAL
+══════════════════════════════════════ -->
+    <div id="inv-modal" class="modal-overlay">
+        <div class="modal-panel glass" onclick="event.stopPropagation()"
+            style="width:680px;padding:28px;border-radius:26px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;width:100%;">
+                <div>
+                    <div
+                        style="font-family:'Outfit',sans-serif;font-weight:900;font-size:24pt;color:var(--cyan);letter-spacing:.04em;">
+                        INVENTORY</div>
+                    <div
+                        style="font-family:'Mukta',sans-serif;font-weight:700;font-size:15pt;color:rgba(34,211,238,.6);">
+                        इन्वेंटरी प्रबंधन</div>
+                </div>
+                <button onclick="closeAllModals()"
+                    style="border:none;background:rgba(255,255,255,.08);border-radius:10px;color:rgba(255,255,255,.5);cursor:pointer;padding:8px 16px;font-family:'Outfit',sans-serif;font-weight:800;font-size:14pt;">✕</button>
+            </div>
+            <div class="inv-row header" style="margin-bottom:8px;">
+                <span>PRODUCT / उत्पाद</span>
+                <span>STOCK</span>
+                <span>PRICE</span>
+                <span>ACTIONS</span>
+            </div>
+            <!-- Body -->
+            <div id="inv-body" style="max-height:55vh;overflow-y:auto;width:100%;display:flex;flex-direction:column;gap:4px;"></div>
+            
+            <div style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;">
+                <div style="display:flex;gap:10px;">
+                    <button class="dash-btn" style="min-height:44px;" onclick="document.getElementById('fileUpload').click()">📥 Import CSV</button>
+                    <input type="file" id="fileUpload" style="display:none;" accept=".csv" onchange="importProductsCSV(event)">
+                </div>
+                <button onclick="Audio.success();toast('📊 Stock updated!');closeAllModals();loadProducts();"
+                    style="min-height:56px;padding:0 28px;border:none;border-radius:12px;background:linear-gradient(135deg,#0e3a6e,#22d3ee);color:#fff;font-family:'Outfit',sans-serif;font-weight:900;font-size:13pt;cursor:pointer;letter-spacing:.05em;">SAVE
+                    CHANGES ✓</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+     RECEIPT OVERLAY
+══════════════════════════════════════ -->
+    <div id="receipt-overlay">
+        <div id="receipt-box"></div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+     SUCCESS FLASH
+══════════════════════════════════════ -->
+    <div id="success-flash">
+        <div id="success-icon">✨</div>
+    </div>
+
+    <!-- ══════════════════════════════════════
+     TOAST NOTIFICATION
+══════════════════════════════════════ -->
+    <div id="toast"></div>
+
+    <!-- ══════════════════════════════════════
+     MODULE SCRIPTS
+══════════════════════════════════════ -->
+    <script src="audio.js"></script>
+    <script src="db.js"></script>
+    <script src="star3d.js"></script>
+    <script src="app.js"></script>
+
+    <script>
+        /* ---- Extra helpers wired directly in HTML ---- */
+
+        function printCartBill() {
+            const entries = Object.values(STATE?.cart || {});
+            if (!entries.length) { Audio.error(); toast('Cart is empty!'); return; }
+            Audio.click();
+            const { final, disc } = calcTotals ? calcTotals() : { final: 0, disc: 0 };
+            showReceipt({ items: entries.map(e => ({ name_en: e.product.name_en, qty: e.qty, price: e.product.price })), total: final, disc, method: 'PRINT', txnId: 'PRNT' + Date.now() });
+        }
+
+        /* Close modal on backdrop click */
+        document.querySelectorAll('.modal-overlay').forEach(m => {
+            m.addEventListener('click', e => { if (e.target === m) { Audio.click(); closeAllModals(); } });
+        });
+
+        /* Prevent zoom on double-tap */
+        document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+        document.addEventListener('gesturestart', e => e.preventDefault());
+    </script>
+
+</body>
+
+</html>
